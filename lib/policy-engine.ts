@@ -1,0 +1,269 @@
+import { PublicKey } from "@solana/web3.js";
+import {
+  getSolanaTokenInfo,
+  getSolanaTokenPools,
+  getSolanaTokenPrice,
+  getSolanaTopHolders,
+} from "./coingecko";
+import { getJupiterOrder } from "./jupiter";
+import { getMintSecurityInfo } from "./solana-rpc";
+import { findKnownToken, USDC_DECIMALS, USDC_MINT } from "./tokens";
+import {
+  DataReceipt,
+  DEFAULT_POLICY_CONFIG,
+  PolicyConfig,
+  PolicyEvaluation,
+  PolicyRuleEvaluation,
+} from "./types";
+
+function formatUsd(val: number): string {
+  if (val >= 1_000_000) return `$${(val / 1_000_000).toFixed(2)}M`;
+  if (val >= 1_000) return `$${(val / 1_000).toFixed(1)}k`;
+  if (val >= 1) return `$${val.toFixed(4)}`;
+  return `$${val.toPrecision(4)}`;
+}
+
+export async function evaluateSwapPolicy(params: {
+  outputMint: string;
+  inputAmountUsd: number;
+  policy?: Partial<PolicyConfig>;
+}): Promise<PolicyEvaluation> {
+  const { outputMint, inputAmountUsd } = params;
+  const policy: PolicyConfig = {
+    maxDeviationPct: params.policy?.maxDeviationPct ?? DEFAULT_POLICY_CONFIG.maxDeviationPct,
+    minLiquidityUsd: params.policy?.minLiquidityUsd ?? DEFAULT_POLICY_CONFIG.minLiquidityUsd,
+    maxTop10HolderPct: params.policy?.maxTop10HolderPct ?? DEFAULT_POLICY_CONFIG.maxTop10HolderPct,
+    requireNoFreezeAuthority:
+      params.policy?.requireNoFreezeAuthority ?? DEFAULT_POLICY_CONFIG.requireNoFreezeAuthority,
+  };
+
+  // Validate Solana mint address deterministically
+  new PublicKey(outputMint);
+
+  const known = findKnownToken(outputMint);
+  const usdcBaseUnits = Math.max(1, Math.round(inputAmountUsd * 10 ** USDC_DECIMALS));
+
+  const [priceRes, poolsRes, infoRes, holdersRes, rpcRes, jupQuoteRes] = await Promise.all([
+    getSolanaTokenPrice(outputMint),
+    getSolanaTokenPools(outputMint),
+    getSolanaTokenInfo(outputMint),
+    getSolanaTopHolders(outputMint),
+    getMintSecurityInfo(outputMint),
+    getJupiterOrder({
+      inputMint: USDC_MINT,
+      outputMint,
+      amount: String(usdcBaseUnits),
+    }).catch((err) => ({
+      data: {
+        errorMessage: err instanceof Error ? err.message : "Jupiter quote failed",
+      },
+      fetchedAt: new Date().toISOString(),
+      endpoint: "https://api.jup.ag/swap/v2/order",
+    })),
+  ]);
+
+  // Prioritize actual on-chain SPL mint decimals from Solana RPC
+  const tokenDecimals = rpcRes.data.decimals ?? infoRes.decimals ?? known?.decimals ?? 6;
+  const tokenSymbol = infoRes.symbol ?? known?.symbol ?? outputMint.slice(0, 6);
+  const tokenName = infoRes.name ?? known?.name ?? "Solana SPL Token";
+
+  const cgPriceUsd = priceRes.priceUsd;
+  const jupOutRaw = "outAmount" in jupQuoteRes.data ? jupQuoteRes.data.outAmount : undefined;
+  const outAmountTokens =
+    jupOutRaw && Number(jupOutRaw) > 0 ? Number(jupOutRaw) / 10 ** tokenDecimals : null;
+  const jupiterEffectivePriceUsd =
+    outAmountTokens !== null && outAmountTokens > 0 ? inputAmountUsd / outAmountTokens : null;
+
+  const deviationPct =
+    cgPriceUsd !== null && cgPriceUsd > 0 && jupiterEffectivePriceUsd !== null
+      ? Number(
+          ((Math.abs(jupiterEffectivePriceUsd - cgPriceUsd) / cgPriceUsd) * 100).toFixed(4)
+        )
+      : null;
+
+  const liquidityUsd = poolsRes.totalTopPoolsLiquidityUsd;
+  const top10HolderPct = holdersRes.top10Pct;
+  const freezeAuthority = rpcRes.data.freezeAuthority;
+  const mintAuthority = rpcRes.data.mintAuthority;
+
+  const rules: PolicyRuleEvaluation[] = [];
+  const receipts: DataReceipt[] = [];
+  const blockedReasons: string[] = [];
+
+  // 1. Quote Deviation Rule
+  const deviationPassed = deviationPct !== null && deviationPct <= policy.maxDeviationPct;
+  if (!deviationPassed) {
+    blockedReasons.push(
+      deviationPct === null
+        ? "Quote deviation could not be verified (missing CoinGecko price or Jupiter quote)"
+        : `Quote deviation ${deviationPct.toFixed(2)}% exceeds max ${policy.maxDeviationPct}%`
+    );
+  }
+  rules.push({
+    rule: "Quote Deviation (Jupiter V2 vs CoinGecko)",
+    status: deviationPassed ? "PASS" : "FAIL",
+    actual: deviationPct !== null ? `${deviationPct.toFixed(3)}%` : "Unavailable",
+    limit: `<= ${policy.maxDeviationPct}%`,
+    detail:
+      cgPriceUsd !== null && jupiterEffectivePriceUsd !== null
+        ? `CG ${formatUsd(cgPriceUsd)} vs Jup ${formatUsd(jupiterEffectivePriceUsd)}`
+        : "Missing live price or quote",
+  });
+
+  receipts.push({
+    id: "rcpt-cg-price",
+    metric: `${tokenSymbol} Reference Price`,
+    value: cgPriceUsd !== null ? formatUsd(cgPriceUsd) : "Unavailable",
+    endpoint: priceRes.endpoint,
+    fetchedAt: priceRes.fetchedAt,
+    attribution: "Data by Coingecko API",
+  });
+
+  receipts.push({
+    id: "rcpt-jup-quote",
+    metric: `Jupiter V2 Effective Price ($${inputAmountUsd} USDC)`,
+    value:
+      jupiterEffectivePriceUsd !== null
+        ? `${formatUsd(jupiterEffectivePriceUsd)} (${deviationPct !== null ? `${deviationPct.toFixed(3)}% dev` : "N/A"})`
+        : "Unavailable",
+    threshold: `<= ${policy.maxDeviationPct}%`,
+    passed: deviationPassed,
+    endpoint: jupQuoteRes.endpoint,
+    fetchedAt: jupQuoteRes.fetchedAt,
+    attribution: "Jupiter Swap V2 API",
+  });
+
+  // 2. Liquidity Floor Rule
+  const liquidityPassed = liquidityUsd >= policy.minLiquidityUsd;
+  if (!liquidityPassed) {
+    blockedReasons.push(
+      `Pool liquidity ${formatUsd(liquidityUsd)} is below floor ${formatUsd(policy.minLiquidityUsd)}`
+    );
+  }
+  rules.push({
+    rule: "Pool Liquidity Floor",
+    status: liquidityPassed ? "PASS" : "FAIL",
+    actual: formatUsd(liquidityUsd),
+    limit: `>= ${formatUsd(policy.minLiquidityUsd)}`,
+    detail: poolsRes.topPool
+      ? `Top pool: ${poolsRes.topPool.name} (${formatUsd(poolsRes.topPool.reserveUsd)})`
+      : "No active pools returned",
+  });
+
+  receipts.push({
+    id: "rcpt-cg-pools",
+    metric: "Solana Pool Liquidity (Top Pools)",
+    value: formatUsd(liquidityUsd),
+    threshold: `>= ${formatUsd(policy.minLiquidityUsd)}`,
+    passed: liquidityPassed,
+    endpoint: poolsRes.endpoint,
+    fetchedAt: poolsRes.fetchedAt,
+    attribution: "Data by Coingecko API",
+  });
+
+  // 3. Top-10 Holder Concentration Rule
+  const isVerifiedBlueChip =
+    infoRes.gtVerified && liquidityUsd >= 500_000 && poolsRes.pools.length > 0;
+  const withinHolderCap =
+    top10HolderPct === null ? true : top10HolderPct <= policy.maxTop10HolderPct;
+  const holderRulePassed = withinHolderCap || isVerifiedBlueChip;
+
+  if (top10HolderPct !== null && !holderRulePassed) {
+    blockedReasons.push(
+      `Top-10 holder concentration ${top10HolderPct.toFixed(2)}% exceeds max ${policy.maxTop10HolderPct}%`
+    );
+  }
+  rules.push({
+    rule: "Top-10 Holder Concentration",
+    status:
+      top10HolderPct === null
+        ? "WARN"
+        : !withinHolderCap && isVerifiedBlueChip
+        ? "WARN"
+        : holderRulePassed
+        ? "PASS"
+        : "FAIL",
+    actual: top10HolderPct !== null ? `${top10HolderPct.toFixed(2)}%` : "Not indexed",
+    limit: `<= ${policy.maxTop10HolderPct}%`,
+    detail:
+      top10HolderPct === null
+        ? "CoinGecko top_holders not available for this mint (non-blocking)"
+        : !withinHolderCap && isVerifiedBlueChip
+        ? `Verified CoinGecko blue-chip (${formatUsd(liquidityUsd)} liq) — includes DAO/CEX wallets (non-blocking)`
+        : `Measured across ${holdersRes.holderCount} top holders`,
+  });
+
+  receipts.push({
+    id: "rcpt-cg-holders",
+    metric: "Top-10 Holder Concentration",
+    value: top10HolderPct !== null ? `${top10HolderPct.toFixed(2)}%` : "Not indexed",
+    threshold: isVerifiedBlueChip
+      ? `<= ${policy.maxTop10HolderPct}% (blue-chip exempt)`
+      : `<= ${policy.maxTop10HolderPct}%`,
+    passed: holderRulePassed,
+    endpoint: holdersRes.endpoint,
+    fetchedAt: holdersRes.fetchedAt,
+    attribution: "Data by Coingecko API",
+  });
+
+  // 4. Solana RPC Freeze Authority Rule
+  const freezePassed = !policy.requireNoFreezeAuthority || freezeAuthority === null;
+  if (!freezePassed) {
+    blockedReasons.push(`Active SPL Freeze Authority detected (${freezeAuthority})`);
+  }
+  rules.push({
+    rule: "SPL Mint Freeze Authority",
+    status: freezePassed ? "PASS" : "FAIL",
+    actual: freezeAuthority ? `${freezeAuthority.slice(0, 6)}...${freezeAuthority.slice(-4)}` : "Revoked (null)",
+    limit: policy.requireNoFreezeAuthority ? "Must be null" : "Advisory",
+    detail: mintAuthority
+      ? `Mint Authority: ${mintAuthority.slice(0, 6)}...`
+      : "Mint Authority: Revoked (null)",
+  });
+
+  receipts.push({
+    id: "rcpt-rpc-mint",
+    metric: "Solana Mint Security (Freeze / Mint Authority)",
+    value: freezeAuthority ? `Freeze: ${freezeAuthority.slice(0, 8)}...` : "Freeze: Revoked (null)",
+    threshold: policy.requireNoFreezeAuthority ? "Freeze = null" : "Advisory",
+    passed: freezePassed,
+    endpoint: rpcRes.endpoint,
+    fetchedAt: rpcRes.fetchedAt,
+    attribution: "Solana Mainnet RPC",
+  });
+
+  receipts.push({
+    id: "rcpt-cg-info",
+    metric: "Token Metadata & CoinGecko ID",
+    value: `${tokenSymbol} (${infoRes.coingeckoCoinId ?? "unmapped"})`,
+    endpoint: infoRes.endpoint,
+    fetchedAt: infoRes.fetchedAt,
+    attribution: "Data by Coingecko API",
+  });
+
+  return {
+    verdict: blockedReasons.length === 0 ? "CLEARED" : "BLOCKED",
+    tokenAddress: outputMint,
+    tokenSymbol,
+    tokenName,
+    tokenDecimals,
+    coingeckoCoinId: infoRes.coingeckoCoinId,
+    inputMint: USDC_MINT,
+    inputAmountUsd,
+    cgPriceUsd,
+    jupiterEffectivePriceUsd,
+    jupiterOutAmountFormatted:
+      outAmountTokens !== null ? `${outAmountTokens.toLocaleString("en-US", { maximumFractionDigits: 4 })} ${tokenSymbol}` : null,
+    deviationPct,
+    liquidityUsd,
+    topPoolName: poolsRes.topPool?.name ?? null,
+    topPoolAddress: poolsRes.topPool?.address ?? null,
+    top10HolderPct,
+    freezeAuthority,
+    mintAuthority,
+    rules,
+    receipts,
+    blockedReasons,
+    evaluatedAt: new Date().toISOString(),
+  };
+}
