@@ -30,7 +30,11 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    return NextResponse.json(response);
+    return NextResponse.json(response, {
+      headers: {
+        "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60",
+      },
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Scout screening failed";
     return NextResponse.json({ error: message }, { status: 500 });
