@@ -183,9 +183,16 @@ export function ClearanceConsole() {
   }, [policy.maxDeviationPct, policy.maxTop10HolderPct, policy.minLiquidityUsd]);
 
   useEffect(() => {
-    fetchScout();
-    const timer = setInterval(fetchScout, 30_000);
-    return () => clearInterval(timer);
+    const initial = setTimeout(() => {
+      void fetchScout();
+    }, 0);
+    const timer = setInterval(() => {
+      void fetchScout();
+    }, 30_000);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(timer);
+    };
   }, [fetchScout]);
 
   const handleLoadPoolInTerminal = (pool: ScoutPoolItem) => {
