@@ -11,7 +11,18 @@
 
 - **Live App:** [https://clearance-blue.vercel.app](https://clearance-blue.vercel.app)
 - **Solana Blink Manifest:** [https://clearance-blue.vercel.app/actions.json](https://clearance-blue.vercel.app/actions.json)
+- **MCP Endpoint (Streamable HTTP):** [https://clearance-blue.vercel.app/api/mcp](https://clearance-blue.vercel.app/api/mcp)
 - **Demo Video:** `video/out/clearance-demo.mp4` (1920×1080 @ 60fps, 2:44 narrated walkthrough)
+
+### Connect Any AI Agent via MCP
+
+```json
+{
+  "mcpServers": {
+    "clearance": { "url": "https://clearance-blue.vercel.app/api/mcp" }
+  }
+}
+```
 
 ![Clearance Institutional Console](docs/screenshots/clearance-console.png)
 

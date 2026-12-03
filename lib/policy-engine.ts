@@ -1,5 +1,6 @@
 import { PublicKey } from "@solana/web3.js";
 import {
+  getSolanaScoutPools,
   getSolanaTokenInfo,
   getSolanaTokenPools,
   getSolanaTokenPrice,
@@ -14,6 +15,8 @@ import {
   PolicyConfig,
   PolicyEvaluation,
   PolicyRuleEvaluation,
+  ScoutPoolItem,
+  ScoutResponse,
 } from "./types";
 
 function formatUsd(val: number): string {
@@ -265,5 +268,79 @@ export async function evaluateSwapPolicy(params: {
     receipts,
     blockedReasons,
     evaluatedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Screen live Solana DEX pools via CoinGecko Onchain API against a policy liquidity floor.
+ */
+export async function screenSolanaPools(params?: {
+  policy?: Partial<PolicyConfig>;
+  limit?: number;
+}): Promise<ScoutResponse> {
+  const policy: PolicyConfig = {
+    minLiquidityUsd: params?.policy?.minLiquidityUsd ?? DEFAULT_POLICY_CONFIG.minLiquidityUsd,
+    maxDeviationPct: params?.policy?.maxDeviationPct ?? DEFAULT_POLICY_CONFIG.maxDeviationPct,
+    maxTop10HolderPct: params?.policy?.maxTop10HolderPct ?? DEFAULT_POLICY_CONFIG.maxTop10HolderPct,
+    requireNoFreezeAuthority: params?.policy?.requireNoFreezeAuthority ?? true,
+  };
+
+  const scoutData = await getSolanaScoutPools(params?.limit ?? 12);
+
+  const evaluatedPools: ScoutPoolItem[] = scoutData.pools.map((pool, idx) => {
+    const blockedReasons: string[] = [];
+
+    const liquidityPassed = pool.liquidityUsd >= policy.minLiquidityUsd;
+    if (!liquidityPassed) {
+      blockedReasons.push(
+        `Liquidity ${formatUsd(pool.liquidityUsd)} < ${formatUsd(policy.minLiquidityUsd)} floor`
+      );
+    }
+
+    if (pool.priceUsd === null || pool.priceUsd <= 0) {
+      blockedReasons.push("Missing verified USD pool price");
+    }
+
+    const verdict = blockedReasons.length === 0 ? "CLEARED" : "BLOCKED";
+
+    return {
+      ...pool,
+      verdict,
+      blockedReasons,
+      receipts: [
+        {
+          id: `scout-liq-${idx}`,
+          metric: `${pool.poolName} Liquidity`,
+          value: formatUsd(pool.liquidityUsd),
+          threshold: `>= ${formatUsd(policy.minLiquidityUsd)}`,
+          passed: liquidityPassed,
+          endpoint: scoutData.endpoint,
+          fetchedAt: scoutData.fetchedAt,
+          attribution: "Data by Coingecko API",
+        },
+        {
+          id: `scout-vol-${idx}`,
+          metric: `${pool.poolName} 24h Volume`,
+          value: formatUsd(pool.volume24hUsd),
+          endpoint: scoutData.endpoint,
+          fetchedAt: scoutData.fetchedAt,
+          attribution: "Data by Coingecko API",
+        },
+      ],
+    };
+  });
+
+  const clearedCount = evaluatedPools.filter((p) => p.verdict === "CLEARED").length;
+  const blockedCount = evaluatedPools.length - clearedCount;
+
+  const brief = `Screened ${evaluatedPools.length} live Solana pools via CoinGecko Onchain API against ${formatUsd(policy.minLiquidityUsd)} liquidity floor: ${clearedCount} CLEARED, ${blockedCount} BLOCKED.`;
+
+  return {
+    pools: evaluatedPools,
+    clearedCount,
+    blockedCount,
+    policy,
+    brief,
+    fetchedAt: scoutData.fetchedAt,
   };
 }

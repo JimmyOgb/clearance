@@ -286,7 +286,8 @@ export async function getCoinInsights(coingeckoCoinId: string | null) {
   }
 }
 
-export async function getSolanaScoutPools() {
+export async function getSolanaScoutPools(limit = 12) {
+  const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
   const megafilterPath =
     "/onchain/networks/solana/pools/megafilter?include=base_token,dex&sort=h24_volume_usd_desc&page=1";
   const trendingPath =
@@ -307,7 +308,7 @@ export async function getSolanaScoutPools() {
     includedMap.set(inc.id, inc);
   }
 
-  const pools = (res.data?.data ?? []).slice(0, 12).map((p) => {
+  const pools = (res.data?.data ?? []).slice(0, safeLimit).map((p) => {
     const baseTokenId = p.relationships?.base_token?.data?.id ?? "";
     const baseEntity = includedMap.get(baseTokenId);
     const dexId = p.relationships?.dex?.data?.id ?? "";
