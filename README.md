@@ -8,23 +8,62 @@
 [![Jupiter Swap V2](https://img.shields.io/badge/Execution-Jupiter%20Swap%20V2-00D18C?style=flat-square)](https://station.jup.ag/)
 [![Solana Blinks v2.1.3](https://img.shields.io/badge/Actions%20%2F%20Blinks-v2.1.3-38BDF8?style=flat-square)](https://solana.com/docs/advanced/actions)
 [![Zero Mocks](https://img.shields.io/badge/Policy%20Math-Zero%20Mocks-10B981?style=flat-square)](#)
+[![Watch Demo Video](https://img.shields.io/badge/YouTube-Watch%203--Minute%20Demo-FF0000?style=flat-square&logo=youtube)](https://youtu.be/UdL0YedqEfU)
 
+- **Watch 3-Minute Demo Video:** [https://youtu.be/UdL0YedqEfU](https://youtu.be/UdL0YedqEfU) (1920×1080 @ 60fps narrated walkthrough)
 - **Live App:** [https://clearance-blue.vercel.app](https://clearance-blue.vercel.app)
 - **Solana Blink Manifest:** [https://clearance-blue.vercel.app/actions.json](https://clearance-blue.vercel.app/actions.json)
 - **MCP Endpoint (Streamable HTTP):** [https://clearance-blue.vercel.app/api/mcp](https://clearance-blue.vercel.app/api/mcp)
-- **Demo Video:** `video/out/clearance-demo.mp4` (1920×1080 @ 60fps, 2:44 narrated walkthrough)
+
+![Clearance Institutional Console](docs/screenshots/clearance-console.png)
 
 ### Connect Any AI Agent via MCP
+
+Clearance exposes a stateless **Model Context Protocol (MCP)** server at [`https://clearance-blue.vercel.app/api/mcp`](https://clearance-blue.vercel.app/api/mcp) so Claude, Cursor, or any autonomous AI agent can deterministically audit swaps and screen pools before signing on Solana.
+
+#### 1. Connect in Claude Code / Cursor / MCP Clients (Streamable HTTP)
+
+Add to your `.mcp.json` / `claude_desktop_config.json`:
 
 ```json
 {
   "mcpServers": {
-    "clearance": { "url": "https://clearance-blue.vercel.app/api/mcp" }
+    "clearance": {
+      "url": "https://clearance-blue.vercel.app/api/mcp"
+    }
   }
 }
 ```
 
-![Clearance Institutional Console](docs/screenshots/clearance-console.png)
+Or register in one line with the Claude Code CLI:
+
+```bash
+claude mcp add --transport http clearance https://clearance-blue.vercel.app/api/mcp
+```
+
+**Exposed MCP Tools:**
+- `audit_solana_swap(outputMint, amountUsdc, ...)` — returns `CLEARED` / `BLOCKED`, 6 timestamped CoinGecko/Solana Data Receipts, and a gated Solana Blink URL (`null` when blocked).
+- `scout_solana_pools(minLiquidityUsd, limit)` — screens live Solana DEX pools via CoinGecko Onchain API against a liquidity floor.
+
+#### 2. 5-Second `curl` Verification (JSON-RPC 2.0)
+
+List exposed tools:
+
+```bash
+curl -s -X POST https://clearance-blue.vercel.app/api/mcp \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'
+```
+
+Run a live `audit_solana_swap` for `100` USDC → `JUP` (`JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN`):
+
+```bash
+curl -s -X POST https://clearance-blue.vercel.app/api/mcp \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"audit_solana_swap","arguments":{"outputMint":"JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN","amountUsdc":100}}}'
+```
 
 ---
 
