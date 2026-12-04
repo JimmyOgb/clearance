@@ -16,11 +16,11 @@
 
 ---
 
-## Why This Exists (Problem → Real-World Product)
+## Why People Would Use This Next Week (Usefulness & Real-World Fit)
 
 Most crypto AI agents are thin LLM wrappers that hallucinate token prices, ignore shallow pool depth, and blindly sign swaps that drain user or DAO treasuries. **Clearance** decouples deterministic financial policy math from execution so autonomous agents, trading bots, and treasury operators must pass live CoinGecko liquidity, quote-spread, holder-concentration, and on-chain freeze checks before a Jupiter Swap V2 transaction can even be assembled.
 
-**What Makes It Production-Grade**
+### Cache TTL Notes
 - **Live CoinGecko Pro & Onchain Data:** Every `CLEARED` or `BLOCKED` verdict attaches timestamped Data Receipts backed by live pool reserves, spot prices, holder distributions, and token metadata.
 - **Server-Side Key Proxying:** `COINGECKO_API_KEY` and `JUPITER_API_KEY` stay strictly server-side across `/api/mcp`, `/api/agent/*`, and `/api/actions/clear`.
 - **TTL Edge & Server Caching:** `lib/cache.ts` enforces 15–60s TTL caching across CoinGecko, Jupiter, and Solana RPC calls to keep agent audits fast and deterministic.
@@ -29,7 +29,7 @@ Most crypto AI agents are thin LLM wrappers that hallucinate token prices, ignor
 
 ---
 
-## 60-Second Judge Verification Guide
+## 60-Second Judge Verification Guide (Live Production First)
 
 ### 1. Test the Live Production Web Console (`https://clearance-blue.vercel.app`)
 1. Open **[https://clearance-blue.vercel.app](https://clearance-blue.vercel.app)**.
@@ -81,7 +81,7 @@ claude mcp add --transport http clearance https://clearance-blue.vercel.app/api/
 
 ---
 
-## Architecture & CoinGecko API Integration
+## CoinGecko Data at Work (Architecture & Endpoints)
 
 ```mermaid
 flowchart LR
@@ -132,13 +132,22 @@ flowchart LR
 - **Per-Agent Daily Spend Caps:** Enforce stateful per-agent and per-mint USDC velocity limits for autonomous treasury delegations.
 - **Multi-Sig Policy Approvals:** Require threshold sign-off when an agent requests a swap above a configurable notional or risk tier.
 
----
+## Cache TTL Notes
 
-## Local Development
+Cache behavior in code: CoinGecko reads use 15–60 second in-process TTLs; Jupiter orders and Solana mint reads are cached for 15 and 60 seconds. Only the pool-scout response sets an explicit edge policy (s-maxage=30, stale-while-revalidate=60). Audit and MCP responses do not set those edge headers.
 
-```bash
+## Run Locally (Reproducible Setup)
+
+~~~bash
 git clone https://github.com/JimmyOgb/clearance.git
-cd clearance && cp .env.example .env.local
-npm install --legacy-peer-deps --ignore-scripts
+cd clearance
+cp .env.example .env.local
+npm install
 npm run dev
-```
+~~~
+
+| Environment variable | Purpose |
+| --- | --- |
+| COINGECKO_API_KEY | Server-side CoinGecko Pro authentication |
+| JUPITER_API_KEY | Server-side Jupiter Swap V2 authentication |
+| SOLANA_RPC_URL | Solana RPC endpoint for on-chain mint security reads |
