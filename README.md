@@ -31,14 +31,21 @@ Most crypto AI agents are thin LLM wrappers that hallucinate token prices, ignor
 
 ## 60-Second Judge Verification Guide
 
-### Connect Any AI Agent via MCP
+### 1. Test the Live Production Web Console (`https://clearance-blue.vercel.app`)
+1. Open **[https://clearance-blue.vercel.app](https://clearance-blue.vercel.app)**.
+2. **Cleared Swap Audit (`JUP`):** Enter `100` USDC → `JUP` (`JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN`) and click **Run Clearance Audit**. Confirm `CLEARED`, open the **Data Receipts Drawer** to inspect all 6 timestamped CoinGecko/Solana receipts, and verify the live Jupiter Swap V2 quote + gated Solana Blink link.
+3. **5-Decimal Precision Check (`BONK`):** Run `BONK` (`DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263`) to confirm live Solana RPC decimal scaling and `CLEARED` verdict.
+4. **Deterministic Safety Block (Unlisted Mint):** Paste `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` and run the audit. Confirm `BLOCKED` and that Clearance refuses to assemble a Jupiter transaction or Blink.
+5. **Autonomous Pool Scout:** Scroll to the live **Autonomous Pool Scout** panel to inspect real-time CoinGecko Onchain Solana pools screened as `CLEARED` / `BLOCKED` against the liquidity floor.
 
+### 2. Connect Any AI Agent via MCP
 Add to your `.mcp.json` / `claude_desktop_config.json`:
 
 ```json
 {
   "mcpServers": {
     "clearance": {
+      "type": "http",
       "url": "https://clearance-blue.vercel.app/api/mcp"
     }
   }
@@ -51,7 +58,7 @@ Or register in one line with the Claude Code CLI:
 claude mcp add --transport http clearance https://clearance-blue.vercel.app/api/mcp
 ```
 
-### Live `curl` Verification (MCP JSON-RPC 2.0 & Solana Blink)
+### 3. Live `curl` Verification (MCP JSON-RPC 2.0 & Solana Blink)
 
 1. **List exposed MCP tools (`tools/list`):**
    ```bash
@@ -67,11 +74,10 @@ claude mcp add --transport http clearance https://clearance-blue.vercel.app/api/
      -H "Accept: application/json, text/event-stream" \
      -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"audit_solana_swap","arguments":{"outputMint":"JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN","amountUsdc":100}}}'
    ```
-3. **Verify `/actions.json` & Console Checks (`https://clearance-blue.vercel.app`):**
+3. **Verify `/actions.json`:**
    ```bash
    curl -s https://clearance-blue.vercel.app/actions.json
    ```
-   - Open the web console and run **JUP** (`100` USDC → `CLEARED` with 6 Data Receipts), **BONK** (`DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263` → `CLEARED` confirming 5-decimal scaling), and an unlisted mint (`TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` → `BLOCKED`).
 
 ---
 
