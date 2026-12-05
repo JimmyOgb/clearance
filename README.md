@@ -16,6 +16,17 @@
 
 ---
 
+## Navigation & Routes
+
+| Route | Purpose | Key Features |
+| :--- | :--- | :--- |
+| **`/`** | **Landing Console** | Live MCP JSON-RPC 2.0 inspector (`audit_solana_swap` & `tools/list`) + `01 → 03` deterministic pipeline walkthrough |
+| **`/app`** | **Preloaded Clearance Workspace** | Wallet-optional console with 1-click samples (`Sample 1: Audit JUP ($100)`, `Sample 2: Live MCP Call (SOL)`) and adversarial **Try to Break It** button (`INVALID_MINT_0xDEAD_TRY_TO_BREAK`, `amountUsdc: -50`) demonstrating live rejection |
+| **`/proof`** | **Wallet-Free Live Verifier** | Read-only verifier pinging `POST /api/mcp` (`tools/list`), `GET /api/agent/scout`, and `GET /actions.json` with live latency and `"Data by CoinGecko API"` attribution |
+| **`/actions.json`** | **Solana Actions / Blinks Manifest** | Solana Actions v2.1.3 discovery manifest for `/api/actions/clear` |
+
+---
+
 ## Why People Would Use This Next Week (Usefulness & Real-World Fit)
 
 Most crypto AI agents are thin LLM wrappers that hallucinate token prices, ignore shallow pool depth, and blindly sign swaps that drain user or DAO treasuries. **Clearance** decouples deterministic financial policy math from execution so autonomous agents, trading bots, and treasury operators must pass live CoinGecko liquidity, quote-spread, holder-concentration, and on-chain freeze checks before a Jupiter Swap V2 transaction can even be assembled.
@@ -32,11 +43,13 @@ Most crypto AI agents are thin LLM wrappers that hallucinate token prices, ignor
 ## 60-Second Judge Verification Guide (Live Production First)
 
 ### 1. Test the Live Production Web Console (`https://clearance-blue.vercel.app`)
-1. Open **[https://clearance-blue.vercel.app](https://clearance-blue.vercel.app)**.
-2. **Cleared Swap Audit (`JUP`):** Enter `100` USDC → `JUP` (`JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN`) and click **Run Clearance Audit**. Confirm `CLEARED`, open the **Data Receipts Drawer** to inspect all 6 timestamped CoinGecko/Solana receipts, and verify the live Jupiter Swap V2 quote + gated Solana Blink link.
-3. **5-Decimal Precision Check (`BONK`):** Run `BONK` (`DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263`) to confirm live Solana RPC decimal scaling and `CLEARED` verdict.
-4. **Deterministic Safety Block (Unlisted Mint):** Paste `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA` and run the audit. Confirm `BLOCKED` and that Clearance refuses to assemble a Jupiter transaction or Blink.
-5. **Autonomous Pool Scout:** Scroll to the live **Autonomous Pool Scout** panel to inspect real-time CoinGecko Onchain Solana pools screened as `CLEARED` / `BLOCKED` against the liquidity floor.
+1. Open **[https://clearance-blue.vercel.app](https://clearance-blue.vercel.app)** (`/`) to inspect the live MCP JSON-RPC 2.0 request/response widget (`audit_solana_swap` & `tools/list`) and `01 → 03` pipeline walkthrough.
+2. Open **[https://clearance-blue.vercel.app/proof](https://clearance-blue.vercel.app/proof)** (`/proof`) for wallet-free verification of `POST /api/mcp` (`tools/list`), `GET /api/agent/scout`, and `GET /actions.json` with live latency.
+3. Open **[https://clearance-blue.vercel.app/app](https://clearance-blue.vercel.app/app)** (`/app`) to run the preloaded workspace (no wallet required):
+   - **Sample 1: Audit JUP ($100)** — Confirms `CLEARED`, opens the **Data Receipts Drawer** to inspect all timestamped CoinGecko/Solana receipts, and shows the live Jupiter Swap V2 quote.
+   - **Sample 2: Live MCP Call (SOL)** — Executes a live JSON-RPC 2.0 `tools/call` (`audit_solana_swap`) against `POST /api/mcp`.
+   - **Try to Break It** — Sends an adversarial payload (`INVALID_MINT_0xDEAD_TRY_TO_BREAK`, `amountUsdc: -50`) to `POST /api/mcp` and demonstrates live rejection.
+4. **Autonomous Pool Scout:** Inspect real-time CoinGecko Onchain Solana pools screened as `CLEARED` / `BLOCKED` against the liquidity floor.
 
 ### 2. Connect Any AI Agent via MCP
 Add to your `.mcp.json` / `claude_desktop_config.json`:

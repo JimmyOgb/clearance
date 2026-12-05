@@ -29,7 +29,7 @@ export default function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full bg-[#07090d] text-zinc-100 flex flex-col font-sans selection:bg-emerald-500/30 selection:text-emerald-200">
+      <body className="min-h-full bg-[#0A0A0C] text-zinc-100 flex flex-col font-sans selection:bg-[#06B6D4]/30 selection:text-cyan-200">
         <SolanaWalletProvider>{children}</SolanaWalletProvider>
       </body>
     </html>
