@@ -9,18 +9,16 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
-  Cpu,
   ExternalLink,
   FileCheck2,
   Lock,
-  Play,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Zap,
 } from "lucide-react";
-import { callMcpEndpoint, callRawMcpPayload, McpRpcResult } from "@/lib/mcp-client";
 import { KNOWN_SOLANA_TOKENS } from "@/lib/tokens";
 import {
   AuditResponse,
@@ -31,7 +29,6 @@ import {
   ScoutResponse,
 } from "@/lib/types";
 import { ReceiptsDrawer } from "./ReceiptsDrawer";
-import { TopNav } from "./TopNav";
 
 function formatUsd(val: number | null): string {
   if (val === null || !Number.isFinite(val)) return "—";
@@ -69,12 +66,6 @@ export function ClearanceConsole() {
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [drawerTitle, setDrawerTitle] = useState<string>("");
   const [drawerReceipts, setDrawerReceipts] = useState<DataReceipt[]>([]);
-
-  // Live MCP Sample & Adversarial Trace State
-  const [mcpLoading, setMcpLoading] = useState<boolean>(false);
-  const [mcpModeLabel, setMcpModeLabel] = useState<string | null>(null);
-  const [mcpIsAdversarial, setMcpIsAdversarial] = useState<boolean>(false);
-  const [mcpResult, setMcpResult] = useState<McpRpcResult | null>(null);
 
   const activeMint = customMint.trim() || selectedMint;
 
@@ -210,92 +201,44 @@ export function ClearanceConsole() {
     runAudit(pool.baseTokenAddress);
   };
 
-  const runSampleVerifiedToken = () => {
-    const jupMint = "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN";
-    setCustomMint("");
-    setSelectedMint(jupMint);
-    setAmountUsd("100");
-    void runAudit(jupMint);
-  };
-
-  const runSampleMcpToolCall = async () => {
-    setMcpLoading(true);
-    setMcpIsAdversarial(false);
-    setMcpModeLabel("Sample MCP Call: audit_solana_swap (SOL · $100)");
-    const res = await callMcpEndpoint("tools/call", {
-      name: "audit_solana_swap",
-      arguments: {
-        outputMint: "So11111111111111111111111111111111111111112",
-        amountUsdc: 100,
-      },
-    });
-    setMcpResult(res);
-    setMcpLoading(false);
-  };
-
-  const runAdversarialBreakAttempt = async () => {
-    setMcpLoading(true);
-    setMcpIsAdversarial(true);
-    setMcpModeLabel("Adversarial Test: Malformed JSON-RPC + Invalid Mint");
-    const malformedPayload = JSON.stringify({
-      jsonrpc: "2.0",
-      id: Date.now(),
-      method: "tools/call",
-      params: {
-        name: "audit_solana_swap",
-        arguments: {
-          outputMint: "INVALID_MINT_0xDEAD_TRY_TO_BREAK",
-          amountUsdc: -50,
-        },
-      },
-    });
-    const res = await callRawMcpPayload(malformedPayload);
-    setMcpResult(res);
-    setMcpLoading(false);
-  };
-
   return (
-    <div className="min-h-screen flex flex-col bg-[#0A0A0C] text-zinc-100">
-      <TopNav rightSlot={<WalletMultiButton />} />
-
-      {/* One-Click Judge Sample & Adversarial Bar */}
-      <section className="border-b border-white/10 bg-[#0F1014]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs font-mono text-zinc-400">
-            <Cpu className="w-4 h-4 text-[#06B6D4]" />
-            <span>Quick Runs (No Wallet Required):</span>
+    <div className="min-h-screen flex flex-col bg-[#07090d] text-zinc-100">
+      {/* Top Institutional Header */}
+      <header className="border-b border-white/10 bg-[#0a0d14]/90 backdrop-blur-md sticky top-0 z-30">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
+              <ShieldCheck className="w-5 h-5 text-emerald-400" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-semibold tracking-tight text-white text-base">
+                  CLEARANCE
+                </span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono uppercase tracking-wider bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
+                  Solana Policy Agent
+                </span>
+              </div>
+              <p className="text-[11px] text-zinc-400 hidden sm:block">
+                Deterministic Pre-Trade Audit · CoinGecko Onchain + Jupiter Swap V2
+              </p>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              onClick={runSampleVerifiedToken}
-              disabled={auditing}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#22C55E]/10 hover:bg-[#22C55E]/20 border border-[#22C55E]/35 text-xs font-mono text-[#22C55E] transition cursor-pointer disabled:opacity-50"
+          <div className="flex items-center gap-3">
+            <a
+              href="/actions.json"
+              target="_blank"
+              rel="noreferrer"
+              className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono bg-white/5 hover:bg-white/10 border border-white/10 text-zinc-300 transition"
             >
-              <Play className="w-3 h-3" />
-              <span>Sample 1: Audit JUP ($100)</span>
-            </button>
-
-            <button
-              onClick={() => void runSampleMcpToolCall()}
-              disabled={mcpLoading}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#06B6D4]/10 hover:bg-[#06B6D4]/20 border border-[#06B6D4]/35 text-xs font-mono text-[#06B6D4] transition cursor-pointer disabled:opacity-50"
-            >
-              <Cpu className="w-3 h-3" />
-              <span>Sample 2: Live MCP Call (SOL)</span>
-            </button>
-
-            <button
-              onClick={() => void runAdversarialBreakAttempt()}
-              disabled={mcpLoading}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EF4444]/10 hover:bg-[#EF4444]/20 border border-[#EF4444]/40 text-xs font-mono text-[#EF4444] transition cursor-pointer disabled:opacity-50"
-            >
-              <ShieldAlert className="w-3 h-3" />
-              <span>Try to Break It</span>
-            </button>
+              <Zap className="w-3.5 h-3.5 text-amber-400" />
+              <span>Blink /actions.json</span>
+            </a>
+            <WalletMultiButton />
           </div>
         </div>
-      </section>
+      </header>
 
       {/* Policy Config Bar */}
       <section className="border-b border-white/10 bg-[#0b0f17]">
@@ -491,57 +434,6 @@ export function ClearanceConsole() {
               </div>
             )}
           </div>
-
-          {/* Live MCP Protocol Trace (from Sample 2 or Try to Break It) */}
-          {(mcpLoading || mcpResult) && (
-            <div
-              className={`rounded-2xl border p-5 space-y-3 ${
-                mcpIsAdversarial
-                  ? "border-[#EF4444]/40 bg-[#EF4444]/5"
-                  : "border-[#06B6D4]/30 bg-[#0F1014]"
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  {mcpIsAdversarial ? (
-                    <ShieldAlert className="w-4 h-4 text-[#EF4444]" />
-                  ) : (
-                    <Cpu className="w-4 h-4 text-[#06B6D4]" />
-                  )}
-                  <span className="text-xs font-mono font-semibold text-white">
-                    {mcpModeLabel}
-                  </span>
-                </div>
-
-                {mcpLoading ? (
-                  <span className="text-[11px] font-mono text-[#06B6D4]">
-                    Calling POST /api/mcp...
-                  </span>
-                ) : mcpResult ? (
-                  <div className="flex items-center gap-2 text-[11px] font-mono">
-                    <span className="text-zinc-400">{mcpResult.latencyMs} ms</span>
-                    <span
-                      className={`px-2 py-0.5 rounded font-bold ${
-                        mcpIsAdversarial || !mcpResult.ok
-                          ? "bg-[#EF4444]/15 text-[#EF4444] border border-[#EF4444]/35"
-                          : "bg-[#22C55E]/15 text-[#22C55E] border border-[#22C55E]/35"
-                      }`}
-                    >
-                      {mcpIsAdversarial || !mcpResult.ok
-                        ? `BLOCKED / REJECTED (HTTP ${mcpResult.status})`
-                        : `HTTP ${mcpResult.status} OK`}
-                    </span>
-                  </div>
-                ) : null}
-              </div>
-
-              {mcpResult && !mcpLoading && (
-                <pre className="rounded-xl bg-[#0A0A0C] border border-white/10 p-3 text-[11px] font-mono text-zinc-200 overflow-x-auto max-h-60 leading-relaxed">
-                  {JSON.stringify(mcpResult.response, null, 2)}
-                </pre>
-              )}
-            </div>
-          )}
 
           {/* Audit Report Card */}
           {auditResult && (

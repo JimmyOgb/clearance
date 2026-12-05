@@ -1,5 +1,5 @@
-import { LandingConsole } from "@/components/LandingConsole";
+import { ClearanceConsole } from "@/components/ClearanceConsole";
 
 export default function Home() {
-  return <LandingConsole />;
+  return <ClearanceConsole />;
 }
