@@ -81,7 +81,7 @@ claude mcp add --transport http clearance https://clearance-blue.vercel.app/api/
 
 ---
 
-## CoinGecko Data at Work (Architecture & Endpoints)
+## How Coingecko API Is Used
 
 ```mermaid
 flowchart LR
@@ -89,40 +89,39 @@ flowchart LR
     PE -->|"Spot Price, Pools, Info, Holders, Insights"| CG["CoinGecko Pro & Onchain API"]
     PE -->|"Live Quote & Gated Tx"| JUP["Jupiter Swap V2 (/swap/v2/order, /execute)"]
     PE -->|"Mint Decimals & Freeze Authority"| RPC["Solana Mainnet RPC"]
-    PE -->|"CLEARED -> Blink / Tx | BLOCKED -> Refused"| U
+    PE -->|"ALLOW/CLEARED -> Blink / Tx | BLOCK -> Refused"| U
 ```
 
-| Endpoint | Purpose in App | Cache TTL |
+| App Surface / Route | Source File(s) | CoinGecko Endpoints & Features Used |
 | :--- | :--- | :--- |
-| `/onchain/simple/networks/solana/token_price/{address}` | Live USD reference price for deterministic quote-spread math | 15s |
-| `/onchain/networks/solana/tokens/{address}/pools?page=1` | Aggregated Solana DEX pool reserves for liquidity floor checks | 30s |
-| `/onchain/networks/solana/tokens/{address}/info` | Token metadata, `coingecko_coin_id`, and verification status | 60s |
-| `/onchain/networks/solana/tokens/{address}/top_holders` | Top-10 holder concentration check (with blue-chip exemption) | 60s |
-| `/onchain/networks/solana/pools/megafilter` + `/trending_pools` | Autonomous Pool Scout screening live Solana pools (`/api/agent/scout`) | 30s |
-| `/coins/{id}/insights` | Grounded market context for audited tokens | 60s |
+| `POST /api/mcp` (`audit_solana_swap`, `scout_solana_pools`) | [app/api/mcp/route.ts](app/api/mcp/route.ts), [lib/policy-engine.ts](lib/policy-engine.ts), [lib/coingecko.ts](lib/coingecko.ts) | `/onchain/simple/networks/solana/token_price/{address}?include_24hr_vol=true&include_24hr_price_change=true`, `/onchain/networks/solana/tokens/{address}/pools`, `/tokens/{address}/info`, `/tokens/{address}/top_holders`, `/coins/{id}/insights` (with 24h delta fallback) — returns `ALLOW`/`WARN`/`BLOCK`, `priceImpactBps`, cited receipts, and gated Blink URL. |
+| `POST /api/agent/audit` | [app/api/agent/audit/route.ts](app/api/agent/audit/route.ts), [lib/policy-engine.ts](lib/policy-engine.ts), [lib/coingecko.ts](lib/coingecko.ts) | Live CoinGecko Onchain spot price, 24h deltas, pool liquidity depth, top-10 holder concentration, and `coingecko_coin_id` verification before assembling a Jupiter Swap V2 transaction. |
+| `GET /api/agent/scout` | [app/api/agent/scout/route.ts](app/api/agent/scout/route.ts), [lib/policy-engine.ts](lib/policy-engine.ts), [lib/coingecko.ts](lib/coingecko.ts) | `/onchain/networks/solana/pools/megafilter` + `/trending_pools` screening live Solana DEX pools into `PASS` / `WATCH` / `REJECT` tiers with Telegram/Discord markdown brief export ([lib/memo.ts](lib/memo.ts)). |
+| `/insights` ("Why Did It Move?") | [lib/coingecko.ts](lib/coingecko.ts), [components/AgentInterceptionPanel.tsx](components/AgentInterceptionPanel.tsx), [components/ClearanceConsole.tsx](components/ClearanceConsole.tsx) | Calls `/coins/{id}/insights` for CoinGecko AI Coin Insights and degrades gracefully to live CoinGecko 24h volume & price-change deltas when `/insights` is unavailable for a long-tail mint or plan. |
 
 **Data by Coingecko API**
 
 ---
 
-## Solana Integration
+## How Solana Is Used
 
-- **Jupiter Swap V2 (`/swap/v2/order` & `/execute`):** Quotes live execution spreads and builds a signable `VersionedTransaction` **only** when `verdict === "CLEARED"`.
-- **Solana Mainnet RPC (`@solana/web3.js`):** `getParsedAccountInfo` reads authoritative on-chain SPL `decimals` (e.g., `5` for BONK, `6` for JUP) and inspects `freezeAuthority` / `mintAuthority` (`lib/solana-rpc.ts`).
+- **MCP Pre-Trade Swap Auditing (`POST /api/mcp`):** Stateless JSON-RPC 2.0 MCP server exposing `audit_solana_swap` and `scout_solana_pools` so autonomous agents can verify live CoinGecko pool depth, Jupiter Swap V2 quote deviation (`priceImpactBps`), and on-chain mint security before signing.
+- **Solana Mainnet RPC Authority Checks (`lib/solana-rpc.ts`):** Uses `@solana/web3.js` `getParsedAccountInfo` and `getMultipleParsedAccounts` to read authoritative on-chain SPL `decimals` (e.g., `5` for BONK, `6` for JUP) and verify `freezeAuthority` and `mintAuthority` status across both single audits and batch pool scouting.
+- **Jupiter Swap V2 (`/swap/v2/order` & `/execute`):** Quotes live execution spreads and builds a signable `VersionedTransaction` **only** when `verdict === "CLEARED"` (`ALLOW`).
+- **Solana Actions & Blinks (`/actions.json`, `/api/actions/clear`):** Exposes Solana Actions v2.1.3 endpoints with full CORS headers (`X-Action-Version: 2.1.3`, `X-Blockchain-Ids: solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`) so cleared swaps can be executed directly as a Solana Blink while blocked swaps are rejected at the action layer.
 - **Wallet Adapter:** `@solana/wallet-adapter-react` (Phantom, Solflare) for human-in-the-loop signing from the console.
-- **Solana Actions & Blinks v2.1.3:** `/actions.json` and `/api/actions/clear` expose full Blink CORS headers (`X-Action-Version: 2.1.3`, `X-Blockchain-Ids: solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`).
 
 ---
 
 ## Screenshots
 
-| Institutional Console & Policy Config | `CLEARED` Audit + Data Receipts |
+| Live Agent Interception Receipt (`ALLOW` + Cited Memo + MCP Proof) | Autonomous Pool Scout + Telegram / Discord Brief Export |
 | :---: | :---: |
-| ![Clearance Institutional Console](docs/screenshots/clearance-console.png) | ![Cleared Audit & Data Receipts](docs/screenshots/audit-cleared-receipts.png) |
+| ![Live Agent Interception Receipt](docs/screenshots/01-agent-interception-receipt.png) | ![Autonomous Pool Scout Brief](docs/screenshots/02-pool-scout-brief.png) |
 
-| `BLOCKED` Audit Verdict (Execution Gated) | Autonomous Pool Scout (Live 30s Monitor) |
+| Live Solana Actions / Blink Flow (`/api/actions/clear`) | Institutional Console & Policy Config |
 | :---: | :---: |
-| ![Blocked Audit Verdict](docs/screenshots/audit-blocked.png) | ![Autonomous Pool Scout](docs/screenshots/autonomous-scout.png) |
+| ![Solana Actions Blink Flow](docs/screenshots/03-blink-action-flow.png) | ![Clearance Institutional Console](docs/screenshots/clearance-console.png) |
 
 ---
 

@@ -1,4 +1,6 @@
 export type Verdict = "CLEARED" | "BLOCKED";
+export type AgentDecision = "ALLOW" | "WARN" | "BLOCK";
+export type ScoutTier = "PASS" | "WATCH" | "REJECT";
 
 export type ReceiptAttribution =
   | "Data by Coingecko API"
@@ -12,6 +14,7 @@ export interface DataReceipt {
   threshold?: string;
   passed?: boolean;
   endpoint: string;
+  sourceUrl?: string;
   fetchedAt: string;
   attribution: ReceiptAttribution;
 }
@@ -38,8 +41,19 @@ export interface PolicyRuleEvaluation {
   detail: string;
 }
 
+export interface EvidenceCitations {
+  poolUrl: string | null;
+  coingeckoUrl: string | null;
+  solscanUrl: string;
+  cgPriceEndpoint: string;
+  cgPoolEndpoint: string;
+  cgInfoEndpoint: string;
+  rpcEndpoint: string;
+}
+
 export interface PolicyEvaluation {
   verdict: Verdict;
+  decision: AgentDecision;
   tokenAddress: string;
   tokenSymbol: string;
   tokenName: string;
@@ -51,6 +65,9 @@ export interface PolicyEvaluation {
   jupiterEffectivePriceUsd: number | null;
   jupiterOutAmountFormatted: string | null;
   deviationPct: number | null;
+  priceImpactBps: number | null;
+  priceChange24hPct: number | null;
+  volume24hUsd: number | null;
   liquidityUsd: number | null;
   topPoolName: string | null;
   topPoolAddress: string | null;
@@ -59,13 +76,17 @@ export interface PolicyEvaluation {
   mintAuthority: string | null;
   rules: PolicyRuleEvaluation[];
   receipts: DataReceipt[];
+  citations: EvidenceCitations;
   blockedReasons: string[];
   evaluatedAt: string;
 }
 
 export interface AgentInsight {
   available: boolean;
+  source: "coingecko_insights" | "coingecko_24h_deltas" | "unavailable";
   summary: string | null;
+  priceChange24hPct: number | null;
+  volume24hUsd: number | null;
   endpoint: string | null;
   fetchedAt: string | null;
 }
@@ -97,6 +118,9 @@ export interface ScoutPoolItem {
   volume24hUsd: number;
   priceChange24hPct: number | null;
   verdict: Verdict;
+  scoutTier: ScoutTier;
+  mintAuthorityStatus: string;
+  freezeAuthorityStatus: string;
   blockedReasons: string[];
   receipts: DataReceipt[];
 }

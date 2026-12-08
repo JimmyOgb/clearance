@@ -1,6 +1,7 @@
 import { PublicKey } from "@solana/web3.js";
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
+import { getCoinInsights } from "@/lib/coingecko";
 import { evaluateSwapPolicy, screenSolanaPools } from "@/lib/policy-engine";
 
 export const maxDuration = 60;
@@ -91,26 +92,39 @@ const mcpHandler = createMcpHandler(
           },
         });
 
+        const insights = await getCoinInsights(evaluation.coingeckoCoinId, {
+          tokenSymbol: evaluation.tokenSymbol,
+          priceChange24hPct: evaluation.priceChange24hPct,
+          volume24hUsd: evaluation.volume24hUsd,
+          endpoint: evaluation.citations.cgPriceEndpoint,
+          fetchedAt: evaluation.evaluatedAt,
+        });
+
         const blinkUrl =
           evaluation.verdict === "CLEARED"
-            ? `https://clearance-blue.vercel.app/api/actions/clear?mint=${encodeURIComponent(
+            ? `https://clearance-blue.vercel.app/api/actions/clear?token=${encodeURIComponent(
                 mint
               )}&amount=${encodeURIComponent(String(amountUsdc))}`
             : null;
 
         const payload = {
           verdict: evaluation.verdict,
+          decision: evaluation.decision,
           metrics: {
             tokenAddress: evaluation.tokenAddress,
             tokenSymbol: evaluation.tokenSymbol,
             tokenName: evaluation.tokenName,
             tokenDecimals: evaluation.tokenDecimals,
+            coingeckoCoinId: evaluation.coingeckoCoinId,
             inputMint: evaluation.inputMint,
             inputAmountUsd: evaluation.inputAmountUsd,
             cgPriceUsd: evaluation.cgPriceUsd,
             jupiterEffectivePriceUsd: evaluation.jupiterEffectivePriceUsd,
             jupiterOutAmountFormatted: evaluation.jupiterOutAmountFormatted,
             deviationPct: evaluation.deviationPct,
+            priceImpactBps: evaluation.priceImpactBps,
+            priceChange24hPct: evaluation.priceChange24hPct,
+            volume24hUsd: evaluation.volume24hUsd,
             liquidityUsd: evaluation.liquidityUsd,
             topPoolName: evaluation.topPoolName,
             topPoolAddress: evaluation.topPoolAddress,
@@ -120,9 +134,12 @@ const mcpHandler = createMcpHandler(
             rules: evaluation.rules,
             evaluatedAt: evaluation.evaluatedAt,
           },
+          insights,
+          citations: evaluation.citations,
           blockedReasons: evaluation.blockedReasons,
           receipts: evaluation.receipts,
           blinkUrl,
+          attribution: "Data by Coingecko API",
         };
 
         return {

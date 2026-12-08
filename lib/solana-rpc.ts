@@ -75,3 +75,54 @@ export async function getMintSecurityInfo(mintAddress: string): Promise<{
 
   return { data, fetchedAt, endpoint: `${endpoint} (getParsedAccountInfo)` };
 }
+
+export async function getBatchMintSecurityInfo(
+  mintAddresses: string[]
+): Promise<Record<string, { freezeAuthority: string | null; mintAuthority: string | null }>> {
+  const unique = Array.from(new Set(mintAddresses.filter(Boolean))).slice(0, 20);
+  if (unique.length === 0) return {};
+
+  const cacheKey = `rpc:batch:${unique.join(",")}`;
+  const { data } = await withTtlCache<
+    Record<string, { freezeAuthority: string | null; mintAuthority: string | null }>
+  >(cacheKey, 60, async () => {
+    const out: Record<string, { freezeAuthority: string | null; mintAuthority: string | null }> = {};
+    try {
+      const validPairs: Array<{ mint: string; pubkey: PublicKey }> = [];
+      for (const mint of unique) {
+        try {
+          validPairs.push({ mint, pubkey: new PublicKey(mint) });
+        } catch {
+          // skip invalid public key
+        }
+      }
+      if (validPairs.length === 0) return out;
+
+      const connection = new Connection(getSolanaRpcUrl(), "confirmed");
+      const res = await Promise.race([
+        connection.getMultipleParsedAccounts(validPairs.map((p) => p.pubkey)),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 4500)),
+      ]);
+
+      if (!res) return out;
+
+      validPairs.forEach((pair, idx) => {
+        const acc = res.value[idx];
+        if (acc && typeof acc.data === "object" && "parsed" in acc.data) {
+          const parsedInfo = acc.data.parsed?.info as
+            | { freezeAuthority?: string | null; mintAuthority?: string | null }
+            | undefined;
+          out[pair.mint] = {
+            freezeAuthority: parsedInfo?.freezeAuthority ?? null,
+            mintAuthority: parsedInfo?.mintAuthority ?? null,
+          };
+        }
+      });
+      return out;
+    } catch {
+      return out;
+    }
+  });
+
+  return data;
+}

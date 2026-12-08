@@ -37,7 +37,13 @@ export async function POST(req: NextRequest) {
       policy: body.policy,
     });
 
-    const insights = await getCoinInsights(evaluation.coingeckoCoinId);
+    const insights = await getCoinInsights(evaluation.coingeckoCoinId, {
+      tokenSymbol: evaluation.tokenSymbol,
+      priceChange24hPct: evaluation.priceChange24hPct,
+      volume24hUsd: evaluation.volume24hUsd,
+      endpoint: evaluation.citations.cgPriceEndpoint,
+      fetchedAt: evaluation.evaluatedAt,
+    });
 
     let swapOrder: AuditResponse["swapOrder"] = {
       ready: false,

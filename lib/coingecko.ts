@@ -36,28 +36,46 @@ export interface CgSimplePriceResponse {
   data?: {
     attributes?: {
       token_prices?: Record<string, string | null>;
+      h24_volume_usd?: Record<string, string | null>;
+      h24_price_change_percentage?: Record<string, string | null>;
     };
   };
 }
 
 export async function getSolanaTokenPrice(address: string) {
-  const path = `/onchain/simple/networks/solana/token_price/${encodeURIComponent(address)}`;
+  const path = `/onchain/simple/networks/solana/token_price/${encodeURIComponent(address)}?include_24hr_vol=true&include_24hr_price_change=true`;
   try {
     const res = await cgFetch<CgSimplePriceResponse>(path, 15);
-    const rawMap = res.data?.data?.attributes?.token_prices ?? {};
+    const attrs = res.data?.data?.attributes;
+    const rawMap = attrs?.token_prices ?? {};
     const matchedKey =
       Object.keys(rawMap).find((k) => k.toLowerCase() === address.toLowerCase()) ?? address;
     const rawPrice = rawMap[matchedKey];
     const priceUsd = rawPrice !== null && rawPrice !== undefined ? Number(rawPrice) : null;
 
+    const volMap = attrs?.h24_volume_usd ?? {};
+    const rawVol = volMap[matchedKey];
+    const volume24hUsd = rawVol !== null && rawVol !== undefined ? Number(rawVol) : null;
+
+    const chgMap = attrs?.h24_price_change_percentage ?? {};
+    const rawChg = chgMap[matchedKey];
+    const priceChange24hPct = rawChg !== null && rawChg !== undefined ? Number(rawChg) : null;
+
     return {
       priceUsd: priceUsd !== null && Number.isFinite(priceUsd) ? priceUsd : null,
+      volume24hUsd: volume24hUsd !== null && Number.isFinite(volume24hUsd) ? volume24hUsd : null,
+      priceChange24hPct:
+        priceChange24hPct !== null && Number.isFinite(priceChange24hPct)
+          ? priceChange24hPct
+          : null,
       fetchedAt: res.fetchedAt,
       endpoint: res.endpoint,
     };
   } catch {
     return {
       priceUsd: null,
+      volume24hUsd: null,
+      priceChange24hPct: null,
       fetchedAt: new Date().toISOString(),
       endpoint: `${CG_BASE}${path}`,
     };
@@ -102,13 +120,17 @@ export async function getSolanaTokenPools(address: string) {
     const pools = res.data?.data ?? [];
 
     const parsed = pools
-      .map((p) => ({
-        address: p.attributes?.address ?? p.id.replace(/^solana_/, ""),
-        name: p.attributes?.name ?? "Unknown Pool",
-        dex: p.relationships?.dex?.data?.id ?? "solana-dex",
-        reserveUsd: Number(p.attributes?.reserve_in_usd ?? 0) || 0,
-        volume24hUsd: Number(p.attributes?.volume_usd?.h24 ?? 0) || 0,
-      }))
+      .map((p) => {
+        const chg = Number(p.attributes?.price_change_percentage?.h24 ?? NaN);
+        return {
+          address: p.attributes?.address ?? p.id.replace(/^solana_/, ""),
+          name: p.attributes?.name ?? "Unknown Pool",
+          dex: p.relationships?.dex?.data?.id ?? "solana-dex",
+          reserveUsd: Number(p.attributes?.reserve_in_usd ?? 0) || 0,
+          volume24hUsd: Number(p.attributes?.volume_usd?.h24 ?? 0) || 0,
+          priceChange24hPct: Number.isFinite(chg) ? chg : null,
+        };
+      })
       .sort((a, b) => b.reserveUsd - a.reserveUsd);
 
     const totalTopPoolsLiquidityUsd = parsed.reduce((acc, p) => acc + p.reserveUsd, 0);
@@ -249,41 +271,84 @@ export async function getSolanaTopHolders(address: string) {
   }
 }
 
-export async function getCoinInsights(coingeckoCoinId: string | null) {
-  if (!coingeckoCoinId) {
+function formatCompactUsd(val: number): string {
+  if (val >= 1_000_000_000) return `$${(val / 1_000_000_000).toFixed(2)}B`;
+  if (val >= 1_000_000) return `$${(val / 1_000_000).toFixed(2)}M`;
+  if (val >= 1_000) return `$${(val / 1_000).toFixed(1)}k`;
+  return `$${val.toFixed(2)}`;
+}
+
+export async function getCoinInsights(
+  coingeckoCoinId: string | null,
+  fallback?: {
+    tokenSymbol?: string;
+    priceChange24hPct?: number | null;
+    volume24hUsd?: number | null;
+    endpoint?: string | null;
+    fetchedAt?: string | null;
+  }
+) {
+  const priceChange24hPct = fallback?.priceChange24hPct ?? null;
+  const volume24hUsd = fallback?.volume24hUsd ?? null;
+
+  if (coingeckoCoinId) {
+    const path = `/coins/${encodeURIComponent(coingeckoCoinId)}/insights`;
+    try {
+      const res = await cgFetch<Record<string, unknown>>(path, 60);
+      const data = res.data;
+      const summaryCandidate =
+        (typeof data?.summary === "string" && data.summary) ||
+        (typeof data?.description === "string" && data.description) ||
+        (typeof (data?.data as Record<string, unknown> | undefined)?.summary === "string" &&
+          ((data.data as Record<string, unknown>).summary as string)) ||
+        null;
+
+      if (summaryCandidate) {
+        return {
+          available: true,
+          source: "coingecko_insights" as const,
+          summary: summaryCandidate,
+          priceChange24hPct,
+          volume24hUsd,
+          endpoint: res.endpoint,
+          fetchedAt: res.fetchedAt,
+        };
+      }
+    } catch {
+      // Fall through to live 24h CoinGecko deltas if /insights is unavailable or unmapped
+    }
+  }
+
+  if (priceChange24hPct !== null || (volume24hUsd !== null && volume24hUsd > 0)) {
+    const parts: string[] = [];
+    if (priceChange24hPct !== null) {
+      const sign = priceChange24hPct >= 0 ? "+" : "";
+      parts.push(`24h price change: ${sign}${priceChange24hPct.toFixed(2)}%`);
+    }
+    if (volume24hUsd !== null && volume24hUsd > 0) {
+      parts.push(`24h onchain volume: ${formatCompactUsd(volume24hUsd)}`);
+    }
+    const label = fallback?.tokenSymbol ? `${fallback.tokenSymbol} ` : "";
     return {
-      available: false,
-      summary: null,
-      endpoint: null,
-      fetchedAt: null,
+      available: true,
+      source: "coingecko_24h_deltas" as const,
+      summary: `${label}live CoinGecko 24h market deltas — ${parts.join(" · ")} (/coins/{id}/insights not active on this mint/plan).`,
+      priceChange24hPct,
+      volume24hUsd,
+      endpoint: fallback?.endpoint ?? null,
+      fetchedAt: fallback?.fetchedAt ?? new Date().toISOString(),
     };
   }
 
-  const path = `/coins/${encodeURIComponent(coingeckoCoinId)}/insights`;
-  try {
-    const res = await cgFetch<Record<string, unknown>>(path, 60);
-    const data = res.data;
-    const summaryCandidate =
-      (typeof data?.summary === "string" && data.summary) ||
-      (typeof data?.description === "string" && data.description) ||
-      (typeof (data?.data as Record<string, unknown> | undefined)?.summary === "string" &&
-        ((data.data as Record<string, unknown>).summary as string)) ||
-      null;
-
-    return {
-      available: Boolean(summaryCandidate),
-      summary: summaryCandidate,
-      endpoint: res.endpoint,
-      fetchedAt: res.fetchedAt,
-    };
-  } catch {
-    return {
-      available: false,
-      summary: null,
-      endpoint: `${CG_BASE}${path}`,
-      fetchedAt: null,
-    };
-  }
+  return {
+    available: false,
+    source: "unavailable" as const,
+    summary: null,
+    priceChange24hPct: null,
+    volume24hUsd: null,
+    endpoint: coingeckoCoinId ? `${CG_BASE}/coins/${encodeURIComponent(coingeckoCoinId)}/insights` : null,
+    fetchedAt: null,
+  };
 }
 
 export async function getSolanaScoutPools(limit = 12) {

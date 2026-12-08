@@ -8,7 +8,9 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
+  Check,
   CheckCircle2,
+  Copy,
   ExternalLink,
   FileCheck2,
   Lock,
@@ -19,6 +21,7 @@ import {
   Sparkles,
   Zap,
 } from "lucide-react";
+import { buildCitedMemoText, buildScoutBriefMarkdown } from "@/lib/memo";
 import { KNOWN_SOLANA_TOKENS } from "@/lib/tokens";
 import {
   AuditResponse,
@@ -28,6 +31,7 @@ import {
   ScoutPoolItem,
   ScoutResponse,
 } from "@/lib/types";
+import { AgentInterceptionPanel } from "./AgentInterceptionPanel";
 import { ReceiptsDrawer } from "./ReceiptsDrawer";
 
 function formatUsd(val: number | null): string {
@@ -66,6 +70,10 @@ export function ClearanceConsole() {
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [drawerTitle, setDrawerTitle] = useState<string>("");
   const [drawerReceipts, setDrawerReceipts] = useState<DataReceipt[]>([]);
+
+  // Copy states
+  const [terminalMemoCopied, setTerminalMemoCopied] = useState<boolean>(false);
+  const [scoutBriefCopied, setScoutBriefCopied] = useState<boolean>(false);
 
   const activeMint = customMint.trim() || selectedMint;
 
@@ -201,6 +209,49 @@ export function ClearanceConsole() {
     runAudit(pool.baseTokenAddress);
   };
 
+  const handleCopyTerminalMemo = async () => {
+    if (!auditResult) return;
+    const ev = auditResult.evaluation;
+    const text = buildCitedMemoText({
+      decision: ev.decision,
+      verdict: ev.verdict,
+      tokenSymbol: ev.tokenSymbol,
+      tokenName: ev.tokenName,
+      tokenAddress: ev.tokenAddress,
+      inputAmountUsd: ev.inputAmountUsd,
+      cgPriceUsd: ev.cgPriceUsd,
+      liquidityUsd: ev.liquidityUsd,
+      priceImpactBps: ev.priceImpactBps,
+      deviationPct: ev.deviationPct,
+      freezeAuthority: ev.freezeAuthority,
+      mintAuthority: ev.mintAuthority,
+      topPoolName: ev.topPoolName,
+      blockedReasons: ev.blockedReasons,
+      insights: auditResult.insights,
+      citations: ev.citations,
+      evaluatedAt: ev.evaluatedAt,
+    });
+    try {
+      await navigator.clipboard.writeText(text);
+      setTerminalMemoCopied(true);
+      setTimeout(() => setTerminalMemoCopied(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const handleCopyScoutBrief = async () => {
+    if (!scoutData) return;
+    const briefMd = buildScoutBriefMarkdown(scoutData);
+    try {
+      await navigator.clipboard.writeText(briefMd);
+      setScoutBriefCopied(true);
+      setTimeout(() => setScoutBriefCopied(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-[#07090d] text-zinc-100">
       {/* Top Institutional Header */}
@@ -321,6 +372,8 @@ export function ClearanceConsole() {
 
       {/* Main 2-Column Workspace */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <AgentInterceptionPanel scoutData={scoutData} />
+
         {/* Left: Swap Clearance Terminal */}
         <section className="lg:col-span-7 flex flex-col gap-5">
           <div className="rounded-2xl border border-white/10 bg-[#0c1018] p-5 space-y-5">
@@ -560,21 +613,74 @@ export function ClearanceConsole() {
                 </div>
               </div>
 
-              {/* CoinGecko Insights (if available) */}
-              {auditResult.insights.available && auditResult.insights.summary && (
-                <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3.5 space-y-1">
-                  <div className="flex items-center justify-between text-xs font-medium text-emerald-300">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      CoinGecko Grounded Insights
-                    </span>
+              {/* Why Did It Move? (CoinGecko Insights / 24h Deltas) & Grounded Memo */}
+              <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-emerald-300">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    Why Did It Move? (CoinGecko Insights)
+                  </span>
+                  <div className="flex items-center gap-2">
                     <span className="text-[10px] font-mono">Data by Coingecko API</span>
+                    <button
+                      onClick={handleCopyTerminalMemo}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/10 hover:bg-white/15 text-[10px] font-mono text-zinc-100 transition cursor-pointer"
+                    >
+                      {terminalMemoCopied ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-400" />
+                          <span>Copied</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>Copy Cited Memo</span>
+                        </>
+                      )}
+                    </button>
                   </div>
-                  <p className="text-xs text-zinc-300 leading-relaxed">
-                    {auditResult.insights.summary}
-                  </p>
                 </div>
-              )}
+                <p className="text-xs text-zinc-300 leading-relaxed">
+                  {auditResult.insights.available && auditResult.insights.summary
+                    ? auditResult.insights.summary
+                    : "No live CoinGecko insights or 24h delta entry available for this mint."}
+                </p>
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  {auditResult.evaluation.citations?.poolUrl && (
+                    <a
+                      href={auditResult.evaluation.citations.poolUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[10px] font-mono text-emerald-300 hover:underline"
+                    >
+                      <span>CG Pool</span>
+                      <ExternalLink className="w-2.5 h-2.5" />
+                    </a>
+                  )}
+                  {auditResult.evaluation.citations?.coingeckoUrl && (
+                    <a
+                      href={auditResult.evaluation.citations.coingeckoUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[10px] font-mono text-emerald-300 hover:underline"
+                    >
+                      <span>CG Token</span>
+                      <ExternalLink className="w-2.5 h-2.5" />
+                    </a>
+                  )}
+                  {auditResult.evaluation.citations?.solscanUrl && (
+                    <a
+                      href={auditResult.evaluation.citations.solscanUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[10px] font-mono text-zinc-300 hover:underline"
+                    >
+                      <span>Solscan Mint</span>
+                      <ExternalLink className="w-2.5 h-2.5" />
+                    </a>
+                  )}
+                </div>
+              </div>
 
               {/* Clickable Inline Receipt Pills */}
               <div className="space-y-2">
@@ -673,19 +779,39 @@ export function ClearanceConsole() {
         {/* Right: Autonomous Pool Scout Feed */}
         <section className="lg:col-span-5 flex flex-col gap-4">
           <div className="rounded-2xl border border-white/10 bg-[#0c1018] p-5 flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Activity className="w-4 h-4 text-emerald-400" />
                 <h2 className="text-base font-semibold text-white">Autonomous Pool Scout</h2>
               </div>
-              <button
-                onClick={fetchScout}
-                disabled={scoutLoading}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-zinc-300 transition cursor-pointer"
-              >
-                <RefreshCw className={`w-3 h-3 ${scoutLoading ? "animate-spin" : ""}`} />
-                <span>Refresh</span>
-              </button>
+              <div className="flex items-center gap-2">
+                {scoutData && (
+                  <button
+                    onClick={handleCopyScoutBrief}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-xs text-emerald-300 transition cursor-pointer"
+                  >
+                    {scoutBriefCopied ? (
+                      <>
+                        <Check className="w-3 h-3" />
+                        <span>Brief Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" />
+                        <span>Copy Telegram / Discord Brief</span>
+                      </>
+                    )}
+                  </button>
+                )}
+                <button
+                  onClick={fetchScout}
+                  disabled={scoutLoading}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-zinc-300 transition cursor-pointer"
+                >
+                  <RefreshCw className={`w-3 h-3 ${scoutLoading ? "animate-spin" : ""}`} />
+                  <span>Refresh</span>
+                </button>
+              </div>
             </div>
 
             {scoutData && (
@@ -720,19 +846,32 @@ export function ClearanceConsole() {
                       </div>
                       <div className="text-[11px] font-mono text-zinc-400 mt-0.5">
                         Price: {formatUsd(pool.priceUsd)} · Liq: {formatUsd(pool.liquidityUsd)} · 24h
-                        Vol: {formatUsd(pool.volume24hUsd)}
+                        Vol: {formatUsd(pool.volume24hUsd)} · Mint Auth: {pool.mintAuthorityStatus}
                       </div>
                     </div>
 
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold shrink-0 ${
-                        pool.verdict === "CLEARED"
-                          ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
-                          : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
-                      }`}
-                    >
-                      {pool.verdict}
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
+                          pool.scoutTier === "PASS"
+                            ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                            : pool.scoutTier === "WATCH"
+                            ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                            : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
+                        }`}
+                      >
+                        {pool.scoutTier}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
+                          pool.verdict === "CLEARED"
+                            ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                            : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
+                        }`}
+                      >
+                        {pool.verdict}
+                      </span>
+                    </div>
                   </div>
 
                   {pool.blockedReasons.length > 0 && (

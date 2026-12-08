@@ -7,7 +7,7 @@ import {
   getSolanaTopHolders,
 } from "./coingecko";
 import { getJupiterOrder } from "./jupiter";
-import { getMintSecurityInfo } from "./solana-rpc";
+import { getBatchMintSecurityInfo, getMintSecurityInfo } from "./solana-rpc";
 import { findKnownToken, USDC_DECIMALS, USDC_MINT } from "./tokens";
 import {
   DataReceipt,
@@ -88,6 +88,20 @@ export async function evaluateSwapPolicy(params: {
   const top10HolderPct = holdersRes.top10Pct;
   const freezeAuthority = rpcRes.data.freezeAuthority;
   const mintAuthority = rpcRes.data.mintAuthority;
+  const priceImpactBps = deviationPct !== null ? Math.round(deviationPct * 100) : null;
+  const priceChange24hPct =
+    priceRes.priceChange24hPct ?? poolsRes.topPool?.priceChange24hPct ?? null;
+  const volume24hUsd =
+    priceRes.volume24hUsd ??
+    (poolsRes.topPool && poolsRes.topPool.volume24hUsd > 0 ? poolsRes.topPool.volume24hUsd : null);
+
+  const poolUrl = poolsRes.topPool?.address
+    ? `https://www.geckoterminal.com/solana/pools/${poolsRes.topPool.address}`
+    : null;
+  const coingeckoUrl = infoRes.coingeckoCoinId
+    ? `https://www.coingecko.com/en/coins/${infoRes.coingeckoCoinId}`
+    : `https://www.geckoterminal.com/solana/tokens/${outputMint}`;
+  const solscanUrl = `https://solscan.io/token/${outputMint}`;
 
   const rules: PolicyRuleEvaluation[] = [];
   const receipts: DataReceipt[] = [];
@@ -118,6 +132,7 @@ export async function evaluateSwapPolicy(params: {
     metric: `${tokenSymbol} Reference Price`,
     value: cgPriceUsd !== null ? formatUsd(cgPriceUsd) : "Unavailable",
     endpoint: priceRes.endpoint,
+    sourceUrl: coingeckoUrl,
     fetchedAt: priceRes.fetchedAt,
     attribution: "Data by Coingecko API",
   });
@@ -132,6 +147,7 @@ export async function evaluateSwapPolicy(params: {
     threshold: `<= ${policy.maxDeviationPct}%`,
     passed: deviationPassed,
     endpoint: jupQuoteRes.endpoint,
+    sourceUrl: `https://jup.ag/swap/USDC-${outputMint}`,
     fetchedAt: jupQuoteRes.fetchedAt,
     attribution: "Jupiter Swap V2 API",
   });
@@ -160,6 +176,7 @@ export async function evaluateSwapPolicy(params: {
     threshold: `>= ${formatUsd(policy.minLiquidityUsd)}`,
     passed: liquidityPassed,
     endpoint: poolsRes.endpoint,
+    sourceUrl: poolUrl ?? coingeckoUrl,
     fetchedAt: poolsRes.fetchedAt,
     attribution: "Data by Coingecko API",
   });
@@ -205,6 +222,7 @@ export async function evaluateSwapPolicy(params: {
       : `<= ${policy.maxTop10HolderPct}%`,
     passed: holderRulePassed,
     endpoint: holdersRes.endpoint,
+    sourceUrl: solscanUrl,
     fetchedAt: holdersRes.fetchedAt,
     attribution: "Data by Coingecko API",
   });
@@ -231,6 +249,7 @@ export async function evaluateSwapPolicy(params: {
     threshold: policy.requireNoFreezeAuthority ? "Freeze = null" : "Advisory",
     passed: freezePassed,
     endpoint: rpcRes.endpoint,
+    sourceUrl: solscanUrl,
     fetchedAt: rpcRes.fetchedAt,
     attribution: "Solana Mainnet RPC",
   });
@@ -240,12 +259,21 @@ export async function evaluateSwapPolicy(params: {
     metric: "Token Metadata & CoinGecko ID",
     value: `${tokenSymbol} (${infoRes.coingeckoCoinId ?? "unmapped"})`,
     endpoint: infoRes.endpoint,
+    sourceUrl: coingeckoUrl,
     fetchedAt: infoRes.fetchedAt,
     attribution: "Data by Coingecko API",
   });
 
+  const verdict = blockedReasons.length === 0 ? "CLEARED" : "BLOCKED";
+  const isNearDeviationLimit =
+    verdict === "CLEARED" &&
+    deviationPct !== null &&
+    deviationPct >= policy.maxDeviationPct * 0.75;
+  const decision = verdict === "BLOCKED" ? "BLOCK" : isNearDeviationLimit ? "WARN" : "ALLOW";
+
   return {
-    verdict: blockedReasons.length === 0 ? "CLEARED" : "BLOCKED",
+    verdict,
+    decision,
     tokenAddress: outputMint,
     tokenSymbol,
     tokenName,
@@ -258,6 +286,9 @@ export async function evaluateSwapPolicy(params: {
     jupiterOutAmountFormatted:
       outAmountTokens !== null ? `${outAmountTokens.toLocaleString("en-US", { maximumFractionDigits: 4 })} ${tokenSymbol}` : null,
     deviationPct,
+    priceImpactBps,
+    priceChange24hPct,
+    volume24hUsd,
     liquidityUsd,
     topPoolName: poolsRes.topPool?.name ?? null,
     topPoolAddress: poolsRes.topPool?.address ?? null,
@@ -266,6 +297,15 @@ export async function evaluateSwapPolicy(params: {
     mintAuthority,
     rules,
     receipts,
+    citations: {
+      poolUrl,
+      coingeckoUrl,
+      solscanUrl,
+      cgPriceEndpoint: priceRes.endpoint,
+      cgPoolEndpoint: poolsRes.endpoint,
+      cgInfoEndpoint: infoRes.endpoint,
+      rpcEndpoint: rpcRes.endpoint,
+    },
     blockedReasons,
     evaluatedAt: new Date().toISOString(),
   };
@@ -286,6 +326,9 @@ export async function screenSolanaPools(params?: {
   };
 
   const scoutData = await getSolanaScoutPools(params?.limit ?? 12);
+  const rpcAuthorityMap = await getBatchMintSecurityInfo(
+    scoutData.pools.map((p) => p.baseTokenAddress)
+  );
 
   const evaluatedPools: ScoutPoolItem[] = scoutData.pools.map((pool, idx) => {
     const blockedReasons: string[] = [];
@@ -301,11 +344,39 @@ export async function screenSolanaPools(params?: {
       blockedReasons.push("Missing verified USD pool price");
     }
 
+    const authInfo = rpcAuthorityMap[pool.baseTokenAddress];
+    const mintAuthorityStatus = authInfo
+      ? authInfo.mintAuthority
+        ? `Active (${authInfo.mintAuthority.slice(0, 6)}...)`
+        : "Revoked (null)"
+      : "Unverified";
+    const freezeAuthorityStatus = authInfo
+      ? authInfo.freezeAuthority
+        ? `Active (${authInfo.freezeAuthority.slice(0, 6)}...)`
+        : "Revoked (null)"
+      : "Unverified";
+
+    if (policy.requireNoFreezeAuthority && authInfo?.freezeAuthority) {
+      blockedReasons.push(`Active SPL Freeze Authority (${authInfo.freezeAuthority.slice(0, 6)}...)`);
+    }
+
     const verdict = blockedReasons.length === 0 ? "CLEARED" : "BLOCKED";
+    const hasHighMove = pool.priceChange24hPct !== null && Math.abs(pool.priceChange24hPct) >= 25;
+    const scoutTier =
+      verdict === "BLOCKED"
+        ? "REJECT"
+        : authInfo?.mintAuthority || hasHighMove
+        ? "WATCH"
+        : "PASS";
+
+    const poolSourceUrl = `https://www.geckoterminal.com/solana/pools/${pool.poolAddress}`;
 
     return {
       ...pool,
       verdict,
+      scoutTier,
+      mintAuthorityStatus,
+      freezeAuthorityStatus,
       blockedReasons,
       receipts: [
         {
@@ -315,6 +386,7 @@ export async function screenSolanaPools(params?: {
           threshold: `>= ${formatUsd(policy.minLiquidityUsd)}`,
           passed: liquidityPassed,
           endpoint: scoutData.endpoint,
+          sourceUrl: poolSourceUrl,
           fetchedAt: scoutData.fetchedAt,
           attribution: "Data by Coingecko API",
         },
@@ -323,6 +395,7 @@ export async function screenSolanaPools(params?: {
           metric: `${pool.poolName} 24h Volume`,
           value: formatUsd(pool.volume24hUsd),
           endpoint: scoutData.endpoint,
+          sourceUrl: poolSourceUrl,
           fetchedAt: scoutData.fetchedAt,
           attribution: "Data by Coingecko API",
         },
