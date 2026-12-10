@@ -139,7 +139,7 @@ const mcpHandler = createMcpHandler(
           blockedReasons: evaluation.blockedReasons,
           receipts: evaluation.receipts,
           blinkUrl,
-          attribution: "Data by Coingecko API",
+          attribution: "Data by CoinGecko API",
         };
 
         return {
@@ -188,7 +188,7 @@ const mcpHandler = createMcpHandler(
           clearedCount: result.clearedCount,
           blockedCount: result.blockedCount,
           pools: result.pools,
-          attribution: "Data by Coingecko API",
+          attribution: "Data by CoinGecko API",
         };
 
         return {

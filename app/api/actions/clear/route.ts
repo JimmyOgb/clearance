@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
     icon: `${appUrl}/favicon.ico`,
     title: "Clearance — Autonomous Solana Policy Agent",
     description:
-      "Pre-trade deterministic audit against live CoinGecko Onchain API & Jupiter Swap V2. Executes swap ONLY if policy verdict is CLEARED. Data by Coingecko API.",
+      "Pre-trade deterministic audit against live CoinGecko Onchain API & Jupiter Swap V2. Executes swap ONLY if policy verdict is CLEARED. Data by CoinGecko API.",
     label: "Run Clearance & Swap",
     links: {
       actions: [
@@ -95,7 +95,7 @@ export async function POST(req: NextRequest) {
     if (evaluation.verdict === "BLOCKED") {
       return NextResponse.json(
         {
-          message: `BLOCKED by Clearance Policy: ${evaluation.blockedReasons.join(" | ")} (Data by Coingecko API)`,
+          message: `BLOCKED by Clearance Policy: ${evaluation.blockedReasons.join(" | ")} (Data by CoinGecko API)`,
         },
         { status: 400, headers: SOLANA_ACTIONS_HEADERS }
       );
@@ -124,7 +124,7 @@ export async function POST(req: NextRequest) {
       {
         type: "transaction",
         transaction: order.data.transaction,
-        message: `CLEARED (${evaluation.tokenSymbol}): Deviation ${evaluation.deviationPct?.toFixed(3) ?? "N/A"}%, Liquidity $${Math.round(evaluation.liquidityUsd ?? 0).toLocaleString()}. Data by Coingecko API.`,
+        message: `CLEARED (${evaluation.tokenSymbol}): Deviation ${evaluation.deviationPct?.toFixed(3) ?? "N/A"}%, Liquidity $${Math.round(evaluation.liquidityUsd ?? 0).toLocaleString()}. Data by CoinGecko API.`,
       },
       { status: 200, headers: SOLANA_ACTIONS_HEADERS }
     );

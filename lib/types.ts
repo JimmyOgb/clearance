@@ -3,7 +3,7 @@ export type AgentDecision = "ALLOW" | "WARN" | "BLOCK";
 export type ScoutTier = "PASS" | "WATCH" | "REJECT";
 
 export type ReceiptAttribution =
-  | "Data by Coingecko API"
+  | "Data by CoinGecko API"
   | "Jupiter Swap V2 API"
   | "Solana Mainnet RPC";
 

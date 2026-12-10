@@ -117,7 +117,7 @@ export function ReceiptsDrawer({ open, title, receipts, onClose }: ReceiptsDrawe
         </div>
 
         <div className="px-5 py-3 border-t border-white/10 bg-[#080b11] flex items-center justify-between text-xs text-zinc-400">
-          <span className="font-medium text-emerald-400">Data by Coingecko API</span>
+          <span className="font-medium text-emerald-400">Data by CoinGecko API</span>
           <span>Deterministic Policy Verification</span>
         </div>
       </div>

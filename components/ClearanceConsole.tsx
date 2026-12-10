@@ -385,7 +385,7 @@ export function ClearanceConsole() {
                 </p>
               </div>
               <span className="text-[11px] font-medium text-emerald-400/90 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-full">
-                Data by Coingecko API
+                Data by CoinGecko API
               </span>
             </div>
 
@@ -524,7 +524,7 @@ export function ClearanceConsole() {
                     </div>
                     <p className="text-[11px] font-mono text-zinc-400 mt-1">
                       Evaluated {new Date(auditResult.evaluation.evaluatedAt).toLocaleTimeString()} ·{" "}
-                      <span className="text-emerald-400">Data by Coingecko API</span>
+                      <span className="text-emerald-400">Data by CoinGecko API</span>
                     </p>
                   </div>
                 </div>
@@ -621,7 +621,7 @@ export function ClearanceConsole() {
                     Why Did It Move? (CoinGecko Insights)
                   </span>
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-mono">Data by Coingecko API</span>
+                    <span className="text-[10px] font-mono">Data by CoinGecko API</span>
                     <button
                       onClick={handleCopyTerminalMemo}
                       className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/10 hover:bg-white/15 text-[10px] font-mono text-zinc-100 transition cursor-pointer"
@@ -817,7 +817,7 @@ export function ClearanceConsole() {
             {scoutData && (
               <div className="rounded-xl bg-[#111622] border border-white/5 p-3 space-y-1.5">
                 <div className="flex items-center justify-between text-[11px] font-mono text-zinc-400">
-                  <span className="text-emerald-400">Data by Coingecko API</span>
+                  <span className="text-emerald-400">Data by CoinGecko API</span>
                   <span>{new Date(scoutData.fetchedAt).toLocaleTimeString()}</span>
                 </div>
                 <p className="text-xs text-zinc-200 leading-relaxed">{scoutData.brief}</p>
@@ -890,7 +890,7 @@ export function ClearanceConsole() {
                     </button>
 
                     <span className="text-[10px] font-mono text-emerald-400/80">
-                      Data by Coingecko API
+                      Data by CoinGecko API
                     </span>
 
                     <button
@@ -914,7 +914,7 @@ export function ClearanceConsole() {
           <div className="flex items-center gap-2">
             <span className="font-semibold text-zinc-200">Clearance</span>
             <span>·</span>
-            <span className="text-emerald-400 font-medium">Data by Coingecko API</span>
+            <span className="text-emerald-400 font-medium">Data by CoinGecko API</span>
             <span>·</span>
             <span>Jupiter Swap V2</span>
           </div>

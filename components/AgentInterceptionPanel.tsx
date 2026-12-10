@@ -331,7 +331,7 @@ export function AgentInterceptionPanel({ scoutData }: AgentInterceptionPanelProp
             </div>
 
             <span className="text-[11px] font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-full">
-              Data by Coingecko API
+              Data by CoinGecko API
             </span>
           </div>
 
@@ -458,7 +458,7 @@ export function AgentInterceptionPanel({ scoutData }: AgentInterceptionPanelProp
                   Why Did It Move? (CoinGecko Insights)
                 </span>
                 <span className="text-[10px] font-mono text-emerald-400/90">
-                  Data by Coingecko API
+                  Data by CoinGecko API
                 </span>
               </div>
               <p className="text-xs text-zinc-300 leading-relaxed">

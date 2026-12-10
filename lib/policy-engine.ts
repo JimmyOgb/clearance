@@ -134,7 +134,7 @@ export async function evaluateSwapPolicy(params: {
     endpoint: priceRes.endpoint,
     sourceUrl: coingeckoUrl,
     fetchedAt: priceRes.fetchedAt,
-    attribution: "Data by Coingecko API",
+    attribution: "Data by CoinGecko API",
   });
 
   receipts.push({
@@ -178,7 +178,7 @@ export async function evaluateSwapPolicy(params: {
     endpoint: poolsRes.endpoint,
     sourceUrl: poolUrl ?? coingeckoUrl,
     fetchedAt: poolsRes.fetchedAt,
-    attribution: "Data by Coingecko API",
+    attribution: "Data by CoinGecko API",
   });
 
   // 3. Top-10 Holder Concentration Rule
@@ -224,7 +224,7 @@ export async function evaluateSwapPolicy(params: {
     endpoint: holdersRes.endpoint,
     sourceUrl: solscanUrl,
     fetchedAt: holdersRes.fetchedAt,
-    attribution: "Data by Coingecko API",
+    attribution: "Data by CoinGecko API",
   });
 
   // 4. Solana RPC Freeze Authority Rule
@@ -261,7 +261,7 @@ export async function evaluateSwapPolicy(params: {
     endpoint: infoRes.endpoint,
     sourceUrl: coingeckoUrl,
     fetchedAt: infoRes.fetchedAt,
-    attribution: "Data by Coingecko API",
+    attribution: "Data by CoinGecko API",
   });
 
   const verdict = blockedReasons.length === 0 ? "CLEARED" : "BLOCKED";
@@ -388,7 +388,7 @@ export async function screenSolanaPools(params?: {
           endpoint: scoutData.endpoint,
           sourceUrl: poolSourceUrl,
           fetchedAt: scoutData.fetchedAt,
-          attribution: "Data by Coingecko API",
+          attribution: "Data by CoinGecko API",
         },
         {
           id: `scout-vol-${idx}`,
@@ -397,7 +397,7 @@ export async function screenSolanaPools(params?: {
           endpoint: scoutData.endpoint,
           sourceUrl: poolSourceUrl,
           fetchedAt: scoutData.fetchedAt,
-          attribution: "Data by Coingecko API",
+          attribution: "Data by CoinGecko API",
         },
       ],
     };

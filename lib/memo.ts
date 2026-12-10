@@ -60,7 +60,7 @@ export function buildCitedMemoText(input: CitedMemoInput): string {
     `- **CoinGecko Price Endpoint:** ${input.citations.cgPriceEndpoint}`,
     `- **Solana RPC:** ${input.citations.rpcEndpoint}`,
     "",
-    "_Data by Coingecko API_"
+    "_Data by CoinGecko API_"
   );
 
   return lines.join("\n");
@@ -88,5 +88,5 @@ export function buildScoutBriefMarkdown(scout: ScoutResponse): string {
     return `- **[${p.scoutTier}] ${p.poolName}** (${p.dexName}) — Liq: ${formatUsdCompact(p.liquidityUsd)} | Mint Auth: ${p.mintAuthorityStatus}${chg}${reasons}`;
   });
 
-  return [...header, ...rows, "", "_Data by Coingecko API_"].join("\n");
+  return [...header, ...rows, "", "_Data by CoinGecko API_"].join("\n");
 }

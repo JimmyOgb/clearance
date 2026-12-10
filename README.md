@@ -99,7 +99,7 @@ flowchart LR
 | `GET /api/agent/scout` | [app/api/agent/scout/route.ts](app/api/agent/scout/route.ts), [lib/policy-engine.ts](lib/policy-engine.ts), [lib/coingecko.ts](lib/coingecko.ts) | `/onchain/networks/solana/pools/megafilter` + `/trending_pools` screening live Solana DEX pools into `PASS` / `WATCH` / `REJECT` tiers with Telegram/Discord markdown brief export ([lib/memo.ts](lib/memo.ts)). |
 | `/insights` ("Why Did It Move?") | [lib/coingecko.ts](lib/coingecko.ts), [components/AgentInterceptionPanel.tsx](components/AgentInterceptionPanel.tsx), [components/ClearanceConsole.tsx](components/ClearanceConsole.tsx) | Calls `/coins/{id}/insights` for CoinGecko AI Coin Insights and degrades gracefully to live CoinGecko 24h volume & price-change deltas when `/insights` is unavailable for a long-tail mint or plan. |
 
-**Data by Coingecko API**
+**Data by CoinGecko API**
 
 ---
 
