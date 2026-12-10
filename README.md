@@ -135,6 +135,11 @@ flowchart LR
 
 Cache behavior in code: CoinGecko reads use 15–60 second in-process TTLs; Jupiter orders and Solana mint reads are cached for 15 and 60 seconds. Only the pool-scout response sets an explicit edge policy (s-maxage=30, stale-while-revalidate=60). Audit and MCP responses do not set those edge headers.
 
+## What's Next & Sustainability
+
+- **Post-Hackathon Roadmap:** Add automated unit tests for `policy-engine.ts`, support custom multi-sig / DAO treasury rule sets, and package the `/api/mcp` policy gate as a drop-in SDK for major Solana agent frameworks.
+- **Sustainable Business Model (Zero-Incentive Fit):** B2B per-policy-check metering and monthly guarded-wallet tiers for agent builders, trading teams, and DAO treasuries—selling derived `ALLOW / BLOCK` verdicts and auditable decision receipts (not raw CoinGecko data pass-throughs) to protect capital and stay aligned with commercial API licensing.
+
 ## Run Locally (Reproducible Setup)
 
 ~~~bash
